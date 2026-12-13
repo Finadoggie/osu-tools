@@ -22,12 +22,14 @@ using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Scoring;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
 using PerformanceCalculatorGUI.Components;
 using PerformanceCalculatorGUI.Components.TextBoxes;
 using PerformanceCalculatorGUI.Configuration;
+using PerformanceCalculatorGUI.Screens.Profile;
 using ButtonState = PerformanceCalculatorGUI.Components.ButtonState;
 
 namespace PerformanceCalculatorGUI.Screens
@@ -37,40 +39,41 @@ namespace PerformanceCalculatorGUI.Screens
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Plum);
 
-        private StatefulButton calculationButton;
-        private SwitchButton includePinnedCheckbox;
-        private SwitchButton onlyDisplayBestCheckbox;
-        private VerboseLoadingLayer loadingLayer;
+        private StatefulButton calculationButton = null!;
+        private SwitchButton includePinnedCheckbox = null!;
+        private SwitchButton includeFirstsCheckbox = null!;
+        private SwitchButton onlyDisplayBestCheckbox = null!;
+        private VerboseLoadingLayer loadingLayer = null!;
 
-        private GridContainer layout;
+        private GridContainer layout = null!;
 
-        private FillFlowContainer<ExtendedProfileScore> scores;
+        private FillFlowContainer<ExtendedProfileScore> scores = null!;
 
-        private LabelledTextBox usernameTextBox;
-        private Container userPanelContainer;
-        private UserCard userPanel;
+        private LabelledTextBox usernameTextBox = null!;
+        private Container userPanelContainer = null!;
+        private UserCard? userPanel;
 
-        private string[] currentUsers = Array.Empty<string>();
+        private readonly Bindable<string[]> currentUsers = new Bindable<string[]>([]);
 
-        private CancellationTokenSource calculationCancellatonToken;
+        private CancellationTokenSource? calculationCancellatonToken;
 
-        private OverlaySortTabControl<ProfileSortCriteria> sortingTabControl;
+        private OverlaySortTabControl<ProfileSortCriteria> sortingTabControl = null!;
         private readonly Bindable<ProfileSortCriteria> sorting = new Bindable<ProfileSortCriteria>(ProfileSortCriteria.Local);
 
         [Resolved]
-        private NotificationDisplay notificationDisplay { get; set; }
+        private NotificationDisplay notificationDisplay { get; set; } = null!;
 
         [Resolved]
-        private APIManager apiManager { get; set; }
+        private APIManager apiManager { get; set; } = null!;
 
         [Resolved]
-        private Bindable<RulesetInfo> ruleset { get; set; }
+        private Bindable<RulesetInfo> ruleset { get; set; } = null!;
 
         [Resolved]
-        private SettingsManager configManager { get; set; }
+        private SettingsManager configManager { get; set; } = null!;
 
         [Resolved]
-        private RulesetStore rulesets { get; set; }
+        private RulesetStore rulesets { get; set; } = null!;
 
         public override bool ShouldShowConfirmationDialogOnSwitch => false;
 
@@ -116,7 +119,8 @@ namespace PerformanceCalculatorGUI.Screens
                                 ColumnDimensions = new[]
                                 {
                                     new Dimension(),
-                                    new Dimension(GridSizeMode.AutoSize)
+                                    new Dimension(GridSizeMode.Absolute, 130f),
+                                    new Dimension(GridSizeMode.Absolute, 150f)
                                 },
                                 RowDimensions = new[]
                                 {
@@ -129,16 +133,20 @@ namespace PerformanceCalculatorGUI.Screens
                                         usernameTextBox = new ExtendedLabelledTextBox
                                         {
                                             RelativeSizeAxes = Axes.X,
-                                            Anchor = Anchor.TopLeft,
                                             Label = "Username(s)",
                                             PlaceholderText = "peppy, rloseise, peppy2",
                                             CommitOnFocusLoss = false
                                         },
+                                        new FavouritesDropdown
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            CurrentUsers = currentUsers
+                                        },
                                         calculationButton = new StatefulButton("Start calculation")
                                         {
-                                            Width = 150,
+                                            RelativeSizeAxes = Axes.X,
                                             Height = username_container_height,
-                                            Action = () => { calculateProfiles(usernameTextBox.Current.Value.Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); }
+                                            Action = () => { currentUsers.Value = usernameTextBox.Current.Value.Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); }
                                         }
                                     }
                                 }
@@ -149,7 +157,8 @@ namespace PerformanceCalculatorGUI.Screens
                             userPanelContainer = new Container
                             {
                                 RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y
+                                AutoSizeAxes = Axes.Y,
+                                Depth = 10
                             }
                         },
                         new Drawable[]
@@ -158,6 +167,7 @@ namespace PerformanceCalculatorGUI.Screens
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
+                                Depth = 10,
                                 Children = new Drawable[]
                                 {
                                     new FillFlowContainer
@@ -181,6 +191,20 @@ namespace PerformanceCalculatorGUI.Screens
                                                 Font = OsuFont.Torus.With(weight: FontWeight.SemiBold, size: 14),
                                                 UseFullGlyphHeight = false,
                                                 Text = "Include pinned scores"
+                                            },
+                                            includeFirstsCheckbox = new SwitchButton
+                                            {
+                                                Anchor = Anchor.CentreLeft,
+                                                Origin = Anchor.CentreLeft,
+                                                Current = { Value = false },
+                                            },
+                                            new OsuSpriteText
+                                            {
+                                                Anchor = Anchor.CentreLeft,
+                                                Origin = Anchor.CentreLeft,
+                                                Font = OsuFont.Torus.With(weight: FontWeight.SemiBold, size: 14),
+                                                UseFullGlyphHeight = false,
+                                                Text = "Include first place scores"
                                             },
                                             onlyDisplayBestCheckbox = new SwitchButton
                                             {
@@ -214,6 +238,7 @@ namespace PerformanceCalculatorGUI.Screens
                             new OsuScrollContainer(Direction.Vertical)
                             {
                                 RelativeSizeAxes = Axes.Both,
+                                Depth = 10,
                                 Child = scores = new FillFlowContainer<ExtendedProfileScore>
                                 {
                                     RelativeSizeAxes = Axes.X,
@@ -230,18 +255,21 @@ namespace PerformanceCalculatorGUI.Screens
                 }
             };
 
-            usernameTextBox.OnCommit += (_, _) => { calculateProfiles(usernameTextBox.Current.Value.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); };
+            usernameTextBox.OnCommit += (_, _) => { currentUsers.Value = usernameTextBox.Current.Value.Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); };
             sorting.ValueChanged += e => { updateSorting(e.NewValue); };
-            includePinnedCheckbox.Current.ValueChanged += e => { calculateProfiles(currentUsers); };
-            onlyDisplayBestCheckbox.Current.ValueChanged += e => { calculateProfiles(currentUsers); };
+            currentUsers.ValueChanged += e =>
+            {
+                usernameTextBox.Current.Value = string.Join(',', e.NewValue);
+                calculateProfiles(e.NewValue);
+            };
 
             if (RuntimeInfo.IsDesktop)
-                HotReloadCallbackReceiver.CompilationFinished += _ => Schedule(() => { calculateProfiles(currentUsers); });
+                HotReloadCallbackReceiver.CompilationFinished += _ => Schedule(() => { calculateProfiles(currentUsers.Value); });
         }
 
         private void calculateProfiles(string[] usernames)
         {
-            currentUsers = usernames.Distinct().ToArray();
+            string[] users = usernames.Distinct().ToArray();
 
             if (usernames.Length < 1)
             {
@@ -286,7 +314,7 @@ namespace PerformanceCalculatorGUI.Screens
                 var players = new List<APIUser>();
                 var rulesetInstance = ruleset.Value.CreateInstance();
 
-                foreach (string username in currentUsers)
+                foreach (string username in users)
                 {
                     try
                     {
@@ -309,7 +337,14 @@ namespace PerformanceCalculatorGUI.Screens
                         {
                             var pinnedScores = await apiManager.GetJsonFromApi<List<SoloScoreInfo>>($"users/{player.OnlineID}/scores/pinned?mode={ruleset.Value.ShortName}&limit={max_api_scores_in_one_query}")
                                                                .ConfigureAwait(false);
-                            apiScores = apiScores.Concat(pinnedScores.Where(p => !apiScores.Any(b => b.ID == p.ID)).ToArray()).ToList();
+                            apiScores = apiScores.Concat(pinnedScores.Where(p => apiScores.All(b => b.ID != p.ID)).ToArray()).ToList();
+                        }
+
+                        if (includeFirstsCheckbox.Current.Value)
+                        {
+                            var firstScores = await apiManager.GetJsonFromApi<List<SoloScoreInfo>>($"users/{player.OnlineID}/scores/firsts?mode={ruleset.Value.ShortName}&limit={max_api_scores_in_one_query}")
+                                                              .ConfigureAwait(false);
+                            apiScores = apiScores.Concat(firstScores.Where(p => apiScores.All(b => b.ID != p.ID)).ToArray()).ToList();
                         }
 
                         foreach (var score in apiScores)
@@ -370,18 +405,18 @@ namespace PerformanceCalculatorGUI.Screens
                     var filteredPlays = new List<ExtendedScore>();
 
                     // List of all beatmap IDs in plays without duplicates
-                    var beatmapIDs = plays.Select(x => x.SoloScore.BeatmapID).Distinct().ToList();
+                    var beatmapIDs = plays.Select(x => x.Score.Beatmap?.OnlineID).Distinct().ToList();
 
-                    foreach (int id in beatmapIDs)
+                    foreach (int? id in beatmapIDs)
                     {
-                        var bestPlayOnBeatmap = plays.Where(x => x.SoloScore.BeatmapID == id).OrderByDescending(x => x.PerformanceAttributes.Total).First();
+                        var bestPlayOnBeatmap = plays.Where(x => x.Score.Beatmap?.OnlineID == id).OrderByDescending(x => x.PerformanceAttributes?.Total).First();
                         filteredPlays.Add(bestPlayOnBeatmap);
                     }
 
                     plays = filteredPlays;
                 }
 
-                var localOrdered = plays.OrderByDescending(x => x.PerformanceAttributes.Total).ToList();
+                var localOrdered = plays.OrderByDescending(x => x.PerformanceAttributes?.Total).ToList();
                 var liveOrdered = plays.OrderByDescending(x => x.LivePP ?? 0).ToList();
 
                 Schedule(() =>
@@ -405,7 +440,7 @@ namespace PerformanceCalculatorGUI.Screens
                     decimal totalLocalPP = 0;
 
                     for (int i = 0; i < localOrdered.Count; i++)
-                        totalLocalPP += (decimal)(Math.Pow(0.95, i) * localOrdered[i].PerformanceAttributes.Total);
+                        totalLocalPP += (decimal)(Math.Pow(0.95, i) * localOrdered[i].PerformanceAttributes?.Total ?? 0);
 
                     decimal totalLivePP = player.Statistics.PP ?? (decimal)0.0;
 
@@ -416,12 +451,15 @@ namespace PerformanceCalculatorGUI.Screens
 
                     Schedule(() =>
                     {
-                        userPanel.Data.Value = new UserCardData
+                        if (userPanel != null)
                         {
-                            LivePP = totalLivePP,
-                            LocalPP = totalLocalPP,
-                            PlaycountPP = playcountBonusPP
-                        };
+                            userPanel.Data.Value = new UserCardData
+                            {
+                                LivePP = totalLivePP,
+                                LocalPP = totalLocalPP,
+                                PlaycountPP = playcountBonusPP
+                            };
+                        }
                     });
                 }
             }, token).ContinueWith(t =>
@@ -450,7 +488,7 @@ namespace PerformanceCalculatorGUI.Screens
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
-            if (e.Key == Key.Escape && !calculationCancellatonToken.IsCancellationRequested)
+            if (e.Key == Key.Escape && calculationCancellatonToken?.IsCancellationRequested == false)
             {
                 calculationCancellatonToken?.Cancel();
             }
@@ -472,11 +510,11 @@ namespace PerformanceCalculatorGUI.Screens
                     break;
 
                 case ProfileSortCriteria.Local:
-                    sortedScores = scores.Children.OrderByDescending(x => x.Score.PerformanceAttributes.Total).ToArray();
+                    sortedScores = scores.Children.OrderByDescending(x => x.Score.PerformanceAttributes?.Total).ToArray();
                     break;
 
                 case ProfileSortCriteria.Difference:
-                    sortedScores = scores.Children.OrderByDescending(x => x.Score.PerformanceAttributes.Total - x.Score.LivePP).ToArray();
+                    sortedScores = scores.Children.OrderByDescending(x => x.Score.PerformanceAttributes?.Total - x.Score.LivePP).ToArray();
                     break;
 
                 default:

@@ -12,6 +12,7 @@ using Newtonsoft.Json;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Scoring;
 
 namespace PerformanceCalculator.Profile
 {
@@ -20,7 +21,7 @@ namespace PerformanceCalculator.Profile
     {
         [UsedImplicitly]
         [Argument(0, Name = "user", Description = "User ID is preferred, but username should also work.")]
-        public string ProfileName { get; }
+        public string ProfileName { get; } = null!;
 
         [UsedImplicitly]
         [Option(Template = "-r|--ruleset:<ruleset-id>", Description = "The ruleset to compute the profile for.\n"

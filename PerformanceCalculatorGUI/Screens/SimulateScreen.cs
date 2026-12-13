@@ -26,7 +26,6 @@ using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
-using osu.Game.Rulesets.Difficulty.Skills;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Scoring;
@@ -44,76 +43,79 @@ namespace PerformanceCalculatorGUI.Screens
 {
     public partial class SimulateScreen : PerformanceCalculatorScreen
     {
-        private ProcessorWorkingBeatmap working;
+        private ProcessorWorkingBeatmap? working;
 
-        private ExtendedUserModSelectOverlay userModsSelectOverlay;
+        private ExtendedUserModSelectOverlay userModsSelectOverlay = null!;
 
-        private GridContainer beatmapImportContainer;
-        private LabelledTextBox beatmapFileTextBox;
-        private LabelledTextBox beatmapIdTextBox;
-        private SwitchButton beatmapImportTypeSwitch;
+        private Container mainContainer = null!;
+        private Container introContainer = null!;
 
-        private GridContainer missesContainer;
-        private LimitedLabelledNumberBox missesTextBox;
-        private LimitedLabelledNumberBox largeTickMissesTextBox;
-        private LimitedLabelledNumberBox sliderTailMissesTextBox;
-        private LimitedLabelledNumberBox comboTextBox;
-        private LimitedLabelledNumberBox scoreTextBox;
+        private GridContainer beatmapImportContainer = null!;
+        private LabelledTextBox beatmapFileTextBox = null!;
+        private LabelledTextBox beatmapIdTextBox = null!;
+        private SwitchButton beatmapImportTypeSwitch = null!;
 
-        private LabelledNumberBox scoreIdTextBox;
-        private StatefulButton scoreIdPopulateButton;
+        private GridContainer missesContainer = null!;
+        private LimitedLabelledNumberBox missesTextBox = null!;
+        private LimitedLabelledNumberBox largeTickMissesTextBox = null!;
+        private LimitedLabelledNumberBox sliderTailMissesTextBox = null!;
+        private LimitedLabelledNumberBox comboTextBox = null!;
+        private LimitedLabelledNumberBox scoreTextBox = null!;
 
-        private GridContainer accuracyContainer;
-        private LimitedLabelledFractionalNumberBox accuracyTextBox;
-        private LimitedLabelledNumberBox goodsTextBox;
-        private LimitedLabelledNumberBox mehsTextBox;
-        private SwitchButton fullScoreDataSwitch;
+        private LabelledNumberBox scoreIdTextBox = null!;
+        private StatefulButton scoreIdPopulateButton = null!;
 
-        private DifficultyAttributes difficultyAttributes;
-        private AttributesTable difficultyAttributesContainer;
+        private GridContainer accuracyContainer = null!;
+        private LimitedLabelledFractionalNumberBox accuracyTextBox = null!;
+        private LimitedLabelledNumberBox goodsTextBox = null!;
+        private LimitedLabelledNumberBox mehsTextBox = null!;
+        private SwitchButton fullScoreDataSwitch = null!;
 
-        private PerformanceCalculator performanceCalculator;
-        private AttributesTable performanceAttributesContainer;
+        private DifficultyAttributes? difficultyAttributes;
+        private AttributesTable difficultyAttributesContainer = null!;
+
+        private PerformanceCalculator? performanceCalculator;
+        private AttributesTable performanceAttributesContainer = null!;
 
         [Cached]
-        private Bindable<DifficultyCalculator> difficultyCalculator = new Bindable<DifficultyCalculator>();
+        private Bindable<DifficultyCalculator?> difficultyCalculator = new Bindable<DifficultyCalculator?>();
 
-        private FillFlowContainer beatmapDataContainer;
-        private Container beatmapTitle;
+        private FillFlowContainer beatmapDataContainer = null!;
+        private Container beatmapTitle = null!;
 
-        private ModDisplay modDisplay;
+        private ModDisplay modDisplay = null!;
 
-        private StrainVisualizer strainVisualizer;
+        private StrainVisualizer strainVisualizer = null!;
 
-        private ObjectInspector objectInspector;
+        private ObjectInspector? objectInspector;
 
-        private BufferedContainer background;
+        private BufferedContainer? background;
 
-        private ScheduledDelegate debouncedPerformanceUpdate;
-
-        [Resolved]
-        private NotificationDisplay notificationDisplay { get; set; }
+        private ScheduledDelegate? debouncedPerformanceUpdate;
 
         [Resolved]
-        private AudioManager audio { get; set; }
+        private NotificationDisplay notificationDisplay { get; set; } = null!;
 
         [Resolved]
-        private Bindable<IReadOnlyList<Mod>> appliedMods { get; set; }
+        private AudioManager audio { get; set; } = null!;
 
         [Resolved]
-        private Bindable<RulesetInfo> ruleset { get; set; }
+        private Bindable<IReadOnlyList<Mod>> appliedMods { get; set; } = null!;
 
         [Resolved]
-        private RulesetStore rulesets { get; set; }
+        private Bindable<RulesetInfo> ruleset { get; set; } = null!;
 
         [Resolved]
-        private LargeTextureStore textures { get; set; }
+        private RulesetStore rulesets { get; set; } = null!;
 
         [Resolved]
-        private SettingsManager configManager { get; set; }
+        private LargeTextureStore textures { get; set; } = null!;
 
         [Resolved]
-        private APIManager apiManager { get; set; }
+        private SettingsManager configManager { get; set; } = null!;
+
+        [Resolved]
+        private APIManager apiManager { get; set; } = null!;
 
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
@@ -122,6 +124,9 @@ namespace PerformanceCalculatorGUI.Screens
 
         [GeneratedRegex(@"osu\.ppy\.sh/(?:b|beatmapsets/\d+#\w+|beatmaps)/(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
         private partial Regex beatmapLinkRegex();
+
+        private int? queuedBeatmap;
+        private ulong? queuedScore;
 
         private const int file_selection_container_height = 40;
         private const int map_title_container_height = 40;
@@ -132,9 +137,19 @@ namespace PerformanceCalculatorGUI.Screens
             RelativeSizeAxes = Axes.Both;
         }
 
+        public SimulateScreen(int beatmapId, ulong? scoreId = null)
+        {
+            RelativeSizeAxes = Axes.Both;
+            queuedBeatmap = beatmapId;
+            queuedScore = scoreId;
+        }
+
         [BackgroundDependencyLoader]
         private void load(OsuColour osuColour)
         {
+            createIntroScreen();
+            createMainScreen(osuColour);
+
             InternalChildren = new Drawable[]
             {
                 new Box
@@ -143,348 +158,8 @@ namespace PerformanceCalculatorGUI.Screens
                     Colour = colourProvider.Background6,
                     Alpha = 0.85f
                 },
-                new GridContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    ColumnDimensions = new[] { new Dimension() },
-                    RowDimensions = new[] { new Dimension(GridSizeMode.Absolute, file_selection_container_height), new Dimension(GridSizeMode.Absolute, map_title_container_height), new Dimension() },
-                    Content = new[]
-                    {
-                        new Drawable[]
-                        {
-                            beatmapImportContainer = new GridContainer
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                ColumnDimensions = new[]
-                                {
-                                    new Dimension(GridSizeMode.Absolute),
-                                    new Dimension(),
-                                    new Dimension(GridSizeMode.AutoSize)
-                                },
-                                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                Content = new[]
-                                {
-                                    new Drawable[]
-                                    {
-                                        beatmapFileTextBox = new FileChooserLabelledTextBox(configManager.GetBindable<string>(Settings.DefaultPath), ".osu")
-                                        {
-                                            Label = "Beatmap File",
-                                            FixedLabelWidth = 100f,
-                                            PlaceholderText = "Click to select a beatmap file"
-                                        },
-                                        beatmapIdTextBox = new ExtendedLabelledTextBox
-                                        {
-                                            Label = "Beatmap ID",
-                                            FixedLabelWidth = 100f,
-                                            PlaceholderText = "Enter a beatmap ID or link",
-                                            CommitOnFocusLoss = false,
-                                            SelectAllOnFocus = true
-                                        },
-                                        beatmapImportTypeSwitch = new SwitchButton
-                                        {
-                                            Width = 80,
-                                            Height = file_selection_container_height
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        new Drawable[]
-                        {
-                            beatmapTitle = new Container
-                            {
-                                Name = "Beatmap title",
-                                RelativeSizeAxes = Axes.Both
-                            }
-                        },
-                        new Drawable[]
-                        {
-                            beatmapDataContainer = new FillFlowContainer
-                            {
-                                Name = "Beatmap data",
-                                RelativeSizeAxes = Axes.Both,
-                                Direction = FillDirection.Horizontal,
-                                Children = new Drawable[]
-                                {
-                                    new OsuScrollContainer(Direction.Vertical)
-                                    {
-                                        Name = "Score params",
-                                        RelativeSizeAxes = Axes.Both,
-                                        Width = 0.5f,
-                                        Child = new FillFlowContainer
-                                        {
-                                            Padding = new MarginPadding { Left = 10f, Right = 15.0f, Vertical = 5f },
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Direction = FillDirection.Vertical,
-                                            Spacing = new Vector2(0, 2f),
-                                            Children = new Drawable[]
-                                            {
-                                                new OsuSpriteText
-                                                {
-                                                    Margin = new MarginPadding { Left = 10f, Top = 5f, Bottom = 10.0f },
-                                                    Origin = Anchor.TopLeft,
-                                                    Height = 20,
-                                                    Text = "Score params"
-                                                },
-                                                new FillFlowContainer
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    Direction = FillDirection.Horizontal,
-                                                    Children = new Drawable[]
-                                                    {
-                                                        scoreIdTextBox = new LabelledNumberBox
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            Width = 0.7f,
-                                                            Label = "Score ID",
-                                                            PlaceholderText = "0",
-                                                        },
-                                                        scoreIdPopulateButton = new StatefulButton("Populate from score")
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            Width = 0.3f,
-                                                            Action = () =>
-                                                            {
-                                                                if (!string.IsNullOrEmpty(scoreIdTextBox.Current.Value))
-                                                                {
-                                                                    populateSettingsFromScore(long.Parse(scoreIdTextBox.Current.Value));
-                                                                }
-                                                                else
-                                                                {
-                                                                    notificationDisplay.Display(new Notification("Incorrect score id"));
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                accuracyContainer = new GridContainer
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    ColumnDimensions = new[]
-                                                    {
-                                                        new Dimension(),
-                                                        new Dimension(GridSizeMode.Absolute),
-                                                        new Dimension(GridSizeMode.Absolute),
-                                                        new Dimension(GridSizeMode.AutoSize)
-                                                    },
-                                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                                    Content = new[]
-                                                    {
-                                                        new Drawable[]
-                                                        {
-                                                            accuracyTextBox = new LimitedLabelledFractionalNumberBox
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                Anchor = Anchor.TopLeft,
-                                                                Label = "Accuracy",
-                                                                PlaceholderText = "100",
-                                                                MaxValue = 100.0,
-                                                                MinValue = 0.0,
-                                                                Value = { Value = 100.0 }
-                                                            },
-                                                            goodsTextBox = new LimitedLabelledNumberBox
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                Anchor = Anchor.TopLeft,
-                                                                Label = "Goods",
-                                                                PlaceholderText = "0",
-                                                                MinValue = 0
-                                                            },
-                                                            mehsTextBox = new LimitedLabelledNumberBox
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                Anchor = Anchor.TopLeft,
-                                                                Label = "Mehs",
-                                                                PlaceholderText = "0",
-                                                                MinValue = 0
-                                                            },
-                                                            fullScoreDataSwitch = new SwitchButton
-                                                            {
-                                                                Width = 80,
-                                                                Height = 40
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                comboTextBox = new LimitedLabelledNumberBox
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    Anchor = Anchor.TopLeft,
-                                                    Label = "Combo",
-                                                    PlaceholderText = "0",
-                                                    MinValue = 0
-                                                },
-                                                missesContainer = new GridContainer
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    ColumnDimensions = new[]
-                                                    {
-                                                        new Dimension(),
-                                                        new Dimension(),
-                                                        new Dimension()
-                                                    },
-                                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                                    Content = new[]
-                                                    {
-                                                        new Drawable[]
-                                                        {
-                                                            missesTextBox = new LimitedLabelledNumberBox
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                Anchor = Anchor.TopLeft,
-                                                                Label = "Misses",
-                                                                PlaceholderText = "0",
-                                                                MinValue = 0
-                                                            },
-                                                            largeTickMissesTextBox = new LimitedLabelledNumberBox
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                Anchor = Anchor.TopLeft,
-                                                                Label = "Large Tick Misses",
-                                                                PlaceholderText = "0",
-                                                                MinValue = 0
-                                                            },
-                                                            sliderTailMissesTextBox = new LimitedLabelledNumberBox
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                Anchor = Anchor.TopLeft,
-                                                                Label = "Slider Tail Misses",
-                                                                PlaceholderText = "0",
-                                                                MinValue = 0
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                scoreTextBox = new LimitedLabelledNumberBox
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    Anchor = Anchor.TopLeft,
-                                                    Label = "Score",
-                                                    PlaceholderText = "1000000",
-                                                    MinValue = 0,
-                                                    MaxValue = 1000000,
-                                                    Value = { Value = 1000000 }
-                                                },
-                                                new OsuSpriteText
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    Anchor = Anchor.TopLeft,
-                                                    Font = new FontUsage(size: 14.0f),
-                                                    Colour = osuColour.Yellow,
-                                                    Text = "Don't forget to enable CL (classic) mod for osu!stable score simulation!"
-                                                },
-                                                new FillFlowContainer
-                                                {
-                                                    Name = "Mods container",
-                                                    Height = 40,
-                                                    Direction = FillDirection.Horizontal,
-                                                    RelativeSizeAxes = Axes.X,
-                                                    Anchor = Anchor.TopLeft,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    Children = new Drawable[]
-                                                    {
-                                                        new RoundedButton
-                                                        {
-                                                            Width = 100,
-                                                            Margin = new MarginPadding { Top = 4.0f, Right = 5.0f },
-                                                            Action = () => { userModsSelectOverlay.Show(); },
-                                                            BackgroundColour = colourProvider.Background1,
-                                                            Text = "Mods"
-                                                        },
-                                                        modDisplay = new ModDisplay()
-                                                    }
-                                                },
-                                                userModsSelectOverlay = new ExtendedUserModSelectOverlay
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    Height = 460 / mod_selection_container_scale,
-                                                    Width = 1f / mod_selection_container_scale,
-                                                    Scale = new Vector2(mod_selection_container_scale),
-                                                    IsValidMod = mod => mod.HasImplementation && ModUtils.FlattenMod(mod).All(m => m.UserPlayable),
-                                                    SelectedMods = { BindTarget = appliedMods }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    new OsuScrollContainer(Direction.Vertical)
-                                    {
-                                        Name = "Difficulty calculation results",
-                                        RelativeSizeAxes = Axes.Both,
-                                        Width = 0.5f,
-                                        Child = new FillFlowContainer
-                                        {
-                                            Padding = new MarginPadding { Left = 10f, Right = 15.0f, Vertical = 5f },
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Direction = FillDirection.Vertical,
-                                            Spacing = new Vector2(0, 5f),
-                                            Children = new Drawable[]
-                                            {
-                                                new OsuSpriteText
-                                                {
-                                                    Margin = new MarginPadding { Left = 10f, Vertical = 5f },
-                                                    Origin = Anchor.TopLeft,
-                                                    Height = 20,
-                                                    Text = "Difficulty Attributes"
-                                                },
-                                                difficultyAttributesContainer = new AttributesTable(),
-                                                new OsuSpriteText
-                                                {
-                                                    Margin = new MarginPadding { Left = 10f, Vertical = 5f },
-                                                    Origin = Anchor.TopLeft,
-                                                    Height = 20,
-                                                    Text = "Performance Attributes"
-                                                },
-                                                performanceAttributesContainer = new AttributesTable(),
-                                                new OsuSpriteText
-                                                {
-                                                    Margin = new MarginPadding { Left = 10f, Vertical = 5f },
-                                                    Origin = Anchor.TopLeft,
-                                                    Height = 20,
-                                                    Text = "Strain graph (alt+scroll to zoom)"
-                                                },
-                                                new Container
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    Anchor = Anchor.TopLeft,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    Child = strainVisualizer = new StrainVisualizer()
-                                                },
-                                                new RoundedButton
-                                                {
-                                                    Anchor = Anchor.TopCentre,
-                                                    Origin = Anchor.TopCentre,
-                                                    Width = 250,
-                                                    BackgroundColour = colourProvider.Background1,
-                                                    Text = "Inspect Object Difficulty Data",
-                                                    Action = () =>
-                                                    {
-                                                        if (objectInspector is not null)
-                                                            RemoveInternal(objectInspector, true);
-
-                                                        AddInternal(objectInspector = new ObjectInspector(working)
-                                                        {
-                                                            RelativeSizeAxes = Axes.Both,
-                                                            Anchor = Anchor.Centre,
-                                                            Origin = Anchor.Centre,
-                                                            Size = new Vector2(0.95f)
-                                                        });
-                                                        objectInspector.Show();
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                introContainer,
+                mainContainer
             };
 
             beatmapDataContainer.Hide();
@@ -544,6 +219,27 @@ namespace PerformanceCalculatorGUI.Screens
             }
         }
 
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (queuedScore != null)
+            {
+                introContainer.Hide();
+                populateSettingsFromScore(queuedScore.Value);
+                scoreIdTextBox.Text = queuedScore.Value.ToString();
+            }
+            else if (queuedBeatmap != null)
+            {
+                introContainer.Hide();
+                changeBeatmap(queuedBeatmap.Value.ToString());
+                beatmapIdTextBox.Text = queuedBeatmap.Value.ToString();
+            }
+
+            queuedScore = null;
+            queuedBeatmap = null;
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             modSettingChangeTracker?.Dispose();
@@ -555,8 +251,505 @@ namespace PerformanceCalculatorGUI.Screens
             base.Dispose(isDisposing);
         }
 
-        private ModSettingChangeTracker modSettingChangeTracker;
-        private ScheduledDelegate debouncedStatisticsUpdate;
+        private void createIntroScreen()
+        {
+            LabelledNumberBox introScoreTextBox;
+            ExtendedLabelledTextBox introBeatmapTextBox;
+            FileChooserLabelledTextBox introFileChooserBox;
+
+            introContainer = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    new Container
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        AutoSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 16,
+                        Children = new Drawable[]
+                        {
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = colourProvider.Background4
+                            },
+                            new FillFlowContainer
+                            {
+                                AutoSizeAxes = Axes.Y,
+                                Width = 700,
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Direction = FillDirection.Vertical,
+                                Padding = new MarginPadding(16) { Left = 4 },
+                                Spacing = new Vector2(8),
+                                Children = new Drawable[]
+                                {
+                                    introFileChooserBox = new FileChooserLabelledTextBox(configManager.GetBindable<string>(Settings.DefaultPath), ".osu")
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        Label = "Beatmap File",
+                                        FixedLabelWidth = 100f,
+                                        PlaceholderText = "Click to select a beatmap file"
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        Text = "or"
+                                    },
+                                    introBeatmapTextBox = new ExtendedLabelledTextBox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        FixedLabelWidth = 100f,
+                                        Label = "Beatmap ID",
+                                        PlaceholderText = "Enter a beatmap ID or link",
+                                        CommitOnFocusLoss = false,
+                                        SelectAllOnFocus = true
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        Text = "or"
+                                    },
+                                    introScoreTextBox = new LabelledNumberBox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        FixedLabelWidth = 100f,
+                                        Label = "Score ID",
+                                        PlaceholderText = "Enter a score ID",
+                                    },
+                                    new RoundedButton
+                                    {
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        Width = 250,
+                                        Text = "Load",
+                                        Margin = new MarginPadding { Top = 8 },
+                                        Action = () =>
+                                        {
+                                            bool hasScoreId = !string.IsNullOrEmpty(introScoreTextBox.Current.Value);
+                                            bool hasBeatmapId = !string.IsNullOrEmpty(introBeatmapTextBox.Current.Value);
+
+                                            if (hasScoreId && hasBeatmapId)
+                                            {
+                                                notificationDisplay.Display(new Notification("Please enter either beatmap ID or score ID"));
+                                                return;
+                                            }
+
+                                            if (hasScoreId)
+                                            {
+                                                populateSettingsFromScore(ulong.Parse(introScoreTextBox.Current.Value));
+                                            }
+                                            else if (hasBeatmapId)
+                                            {
+                                                changeBeatmap(introBeatmapTextBox.Current.Value);
+                                            }
+                                            else
+                                            {
+                                                introFileChooserBox.FlashColour(Colour4.Red, 200);
+                                                introBeatmapTextBox.FlashColour(Colour4.Red, 200);
+                                                introScoreTextBox.FlashColour(Colour4.Red, 200);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            introFileChooserBox.Current.BindValueChanged(filePath => { changeBeatmap(filePath.NewValue); });
+        }
+
+        private void createMainScreen(OsuColour osuColour)
+        {
+            mainContainer = new Container
+            {
+                Alpha = 0,
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ColumnDimensions = new[] { new Dimension() },
+                        RowDimensions = new[]
+                            { new Dimension(GridSizeMode.Absolute, file_selection_container_height), new Dimension(GridSizeMode.Absolute, map_title_container_height), new Dimension() },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                beatmapImportContainer = new GridContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    ColumnDimensions = new[]
+                                    {
+                                        new Dimension(GridSizeMode.Absolute),
+                                        new Dimension(),
+                                        new Dimension(GridSizeMode.AutoSize)
+                                    },
+                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                    Content = new[]
+                                    {
+                                        new Drawable[]
+                                        {
+                                            beatmapFileTextBox = new FileChooserLabelledTextBox(configManager.GetBindable<string>(Settings.DefaultPath), ".osu")
+                                            {
+                                                Label = "Beatmap File",
+                                                FixedLabelWidth = 100f,
+                                                PlaceholderText = "Click to select a beatmap file"
+                                            },
+                                            beatmapIdTextBox = new ExtendedLabelledTextBox
+                                            {
+                                                Label = "Beatmap ID",
+                                                FixedLabelWidth = 100f,
+                                                PlaceholderText = "Enter a beatmap ID or link",
+                                                CommitOnFocusLoss = false,
+                                                SelectAllOnFocus = true
+                                            },
+                                            new Container
+                                            {
+                                                Width = 70,
+                                                Height = file_selection_container_height,
+                                                Children = new Drawable[]
+                                                {
+                                                    new FormControlBackground(),
+                                                    beatmapImportTypeSwitch = new SwitchButton
+                                                    {
+                                                        Anchor = Anchor.Centre,
+                                                        Origin = Anchor.Centre
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            new Drawable[]
+                            {
+                                beatmapTitle = new Container
+                                {
+                                    Name = "Beatmap title",
+                                    RelativeSizeAxes = Axes.Both
+                                }
+                            },
+                            new Drawable[]
+                            {
+                                beatmapDataContainer = new FillFlowContainer
+                                {
+                                    Name = "Beatmap data",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Direction = FillDirection.Horizontal,
+                                    Children = new Drawable[]
+                                    {
+                                        new OsuScrollContainer(Direction.Vertical)
+                                        {
+                                            Name = "Score params",
+                                            RelativeSizeAxes = Axes.Both,
+                                            Width = 0.5f,
+                                            Child = new FillFlowContainer
+                                            {
+                                                Padding = new MarginPadding { Left = 10f, Right = 15.0f, Vertical = 5f },
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Direction = FillDirection.Vertical,
+                                                Spacing = new Vector2(0, 2f),
+                                                Children = new Drawable[]
+                                                {
+                                                    new OsuSpriteText
+                                                    {
+                                                        Margin = new MarginPadding { Left = 10f, Top = 5f, Bottom = 10.0f },
+                                                        Origin = Anchor.TopLeft,
+                                                        Height = 20,
+                                                        Text = "Score params"
+                                                    },
+                                                    new FillFlowContainer
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        Direction = FillDirection.Horizontal,
+                                                        Children = new Drawable[]
+                                                        {
+                                                            scoreIdTextBox = new LabelledNumberBox
+                                                            {
+                                                                RelativeSizeAxes = Axes.X,
+                                                                Width = 0.7f,
+                                                                Label = "Score ID",
+                                                                PlaceholderText = "0",
+                                                            },
+                                                            scoreIdPopulateButton = new StatefulButton("Populate from score")
+                                                            {
+                                                                RelativeSizeAxes = Axes.X,
+                                                                Width = 0.3f,
+                                                                Action = () =>
+                                                                {
+                                                                    if (!string.IsNullOrEmpty(scoreIdTextBox.Current.Value))
+                                                                    {
+                                                                        populateSettingsFromScore(ulong.Parse(scoreIdTextBox.Current.Value));
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        notificationDisplay.Display(new Notification("Incorrect score id"));
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    accuracyContainer = new GridContainer
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        ColumnDimensions = new[]
+                                                        {
+                                                            new Dimension(),
+                                                            new Dimension(GridSizeMode.Absolute),
+                                                            new Dimension(GridSizeMode.Absolute),
+                                                            new Dimension(GridSizeMode.AutoSize)
+                                                        },
+                                                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                                        Content = new[]
+                                                        {
+                                                            new Drawable[]
+                                                            {
+                                                                accuracyTextBox = new LimitedLabelledFractionalNumberBox
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    Anchor = Anchor.TopLeft,
+                                                                    Label = "Accuracy",
+                                                                    PlaceholderText = "100",
+                                                                    MaxValue = 100.0,
+                                                                    MinValue = 0.0,
+                                                                    Value = { Value = 100.0 }
+                                                                },
+                                                                goodsTextBox = new LimitedLabelledNumberBox
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    Anchor = Anchor.TopLeft,
+                                                                    Label = "Goods",
+                                                                    PlaceholderText = "0",
+                                                                    MinValue = 0
+                                                                },
+                                                                mehsTextBox = new LimitedLabelledNumberBox
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    Anchor = Anchor.TopLeft,
+                                                                    Label = "Mehs",
+                                                                    PlaceholderText = "0",
+                                                                    MinValue = 0
+                                                                },
+                                                                new Container
+                                                                {
+                                                                    Width = 70,
+                                                                    Height = 40,
+                                                                    Children = new Drawable[]
+                                                                    {
+                                                                        new FormControlBackground(),
+                                                                        fullScoreDataSwitch = new SwitchButton
+                                                                        {
+                                                                            Anchor = Anchor.Centre,
+                                                                            Origin = Anchor.Centre
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    comboTextBox = new LimitedLabelledNumberBox
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Anchor = Anchor.TopLeft,
+                                                        Label = "Combo",
+                                                        PlaceholderText = "0",
+                                                        MinValue = 0
+                                                    },
+                                                    missesContainer = new GridContainer
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        ColumnDimensions = new[]
+                                                        {
+                                                            new Dimension(),
+                                                            new Dimension(),
+                                                            new Dimension()
+                                                        },
+                                                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                                        Content = new[]
+                                                        {
+                                                            new Drawable[]
+                                                            {
+                                                                missesTextBox = new LimitedLabelledNumberBox
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    Anchor = Anchor.TopLeft,
+                                                                    Label = "Misses",
+                                                                    PlaceholderText = "0",
+                                                                    MinValue = 0
+                                                                },
+                                                                largeTickMissesTextBox = new LimitedLabelledNumberBox
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    Anchor = Anchor.TopLeft,
+                                                                    Label = "Large Tick Misses",
+                                                                    PlaceholderText = "0",
+                                                                    MinValue = 0
+                                                                },
+                                                                sliderTailMissesTextBox = new LimitedLabelledNumberBox
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    Anchor = Anchor.TopLeft,
+                                                                    Label = "Slider Tail Misses",
+                                                                    PlaceholderText = "0",
+                                                                    MinValue = 0
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    scoreTextBox = new LimitedLabelledNumberBox
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Anchor = Anchor.TopLeft,
+                                                        Label = "Score",
+                                                        PlaceholderText = "1000000",
+                                                        MinValue = 0,
+                                                        MaxValue = 1000000,
+                                                        Value = { Value = 1000000 }
+                                                    },
+                                                    new OsuSpriteText
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Anchor = Anchor.TopLeft,
+                                                        Font = new FontUsage(size: 14.0f),
+                                                        Colour = osuColour.Yellow,
+                                                        Text = "Don't forget to enable CL (classic) mod for osu!stable score simulation!"
+                                                    },
+                                                    new FillFlowContainer
+                                                    {
+                                                        Name = "Mods container",
+                                                        Height = 40,
+                                                        Direction = FillDirection.Horizontal,
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Anchor = Anchor.TopLeft,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        Children = new Drawable[]
+                                                        {
+                                                            new RoundedButton
+                                                            {
+                                                                Width = 100,
+                                                                Margin = new MarginPadding { Top = 4.0f, Right = 5.0f },
+                                                                Action = () => { userModsSelectOverlay.Show(); },
+                                                                BackgroundColour = colourProvider.Background1,
+                                                                Text = "Mods"
+                                                            },
+                                                            modDisplay = new ModDisplay()
+                                                        }
+                                                    },
+                                                    userModsSelectOverlay = new ExtendedUserModSelectOverlay
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Height = 460 / mod_selection_container_scale,
+                                                        Width = 1f / mod_selection_container_scale,
+                                                        Scale = new Vector2(mod_selection_container_scale),
+                                                        IsValidMod = mod => mod.HasImplementation && ModUtils.FlattenMod(mod).All(m => m.UserPlayable),
+                                                        SelectedMods = { BindTarget = appliedMods }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        new OsuScrollContainer(Direction.Vertical)
+                                        {
+                                            Name = "Difficulty calculation results",
+                                            RelativeSizeAxes = Axes.Both,
+                                            Width = 0.5f,
+                                            Child = new FillFlowContainer
+                                            {
+                                                Padding = new MarginPadding { Left = 10f, Right = 15.0f, Vertical = 5f },
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Direction = FillDirection.Vertical,
+                                                Spacing = new Vector2(0, 5f),
+                                                Children = new Drawable[]
+                                                {
+                                                    new OsuSpriteText
+                                                    {
+                                                        Margin = new MarginPadding { Left = 10f, Vertical = 5f },
+                                                        Origin = Anchor.TopLeft,
+                                                        Height = 20,
+                                                        Text = "Difficulty Attributes"
+                                                    },
+                                                    difficultyAttributesContainer = new AttributesTable(),
+                                                    new OsuSpriteText
+                                                    {
+                                                        Margin = new MarginPadding { Left = 10f, Vertical = 5f },
+                                                        Origin = Anchor.TopLeft,
+                                                        Height = 20,
+                                                        Text = "Performance Attributes"
+                                                    },
+                                                    performanceAttributesContainer = new AttributesTable(),
+                                                    new OsuSpriteText
+                                                    {
+                                                        Margin = new MarginPadding { Left = 10f, Vertical = 5f },
+                                                        Origin = Anchor.TopLeft,
+                                                        Height = 20,
+                                                        Text = "Strain graph (alt+scroll to zoom)"
+                                                    },
+                                                    new Container
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Anchor = Anchor.TopLeft,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        Child = strainVisualizer = new StrainVisualizer()
+                                                    },
+                                                    new RoundedButton
+                                                    {
+                                                        Anchor = Anchor.TopCentre,
+                                                        Origin = Anchor.TopCentre,
+                                                        Width = 250,
+                                                        BackgroundColour = colourProvider.Background1,
+                                                        Text = "Inspect Object Difficulty Data",
+                                                        Action = () =>
+                                                        {
+                                                            if (objectInspector is not null)
+                                                                RemoveInternal(objectInspector, true);
+
+                                                            if (working != null)
+                                                            {
+                                                                AddInternal(objectInspector = new ObjectInspector(working)
+                                                                {
+                                                                    RelativeSizeAxes = Axes.Both,
+                                                                    Anchor = Anchor.Centre,
+                                                                    Origin = Anchor.Centre,
+                                                                    Size = new Vector2(0.95f)
+                                                                });
+                                                                objectInspector.Show();
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        private ModSettingChangeTracker? modSettingChangeTracker;
+        private ScheduledDelegate? debouncedStatisticsUpdate;
 
         private void modsChanged(ValueChangedEvent<IReadOnlyList<Mod>> mods)
         {
@@ -572,9 +765,6 @@ namespace PerformanceCalculatorGUI.Screens
 
             updateMissesTextboxes();
 
-            // recreate calculators to update DHOs
-            createCalculators();
-
             modSettingChangeTracker?.Dispose();
             modSettingChangeTracker = new ModSettingChangeTracker(mods.NewValue);
             modSettingChangeTracker.SettingChanged += m =>
@@ -582,7 +772,6 @@ namespace PerformanceCalculatorGUI.Screens
                 debouncedStatisticsUpdate?.Cancel();
                 debouncedStatisticsUpdate = Scheduler.AddDelayed(() =>
                 {
-                    createCalculators();
                     updateMissesTextboxes();
                     calculateDifficulty();
                     calculatePerformance();
@@ -654,27 +843,26 @@ namespace PerformanceCalculatorGUI.Screens
             loadBackground();
 
             beatmapDataContainer.Show();
-        }
 
-        private void createCalculators()
-        {
-            if (working is null)
-                return;
-
-            var rulesetInstance = ruleset.Value.CreateInstance();
-            difficultyCalculator.Value = RulesetHelper.GetExtendedDifficultyCalculator(ruleset.Value, working);
-            performanceCalculator = rulesetInstance.CreatePerformanceCalculator();
+            mainContainer.Show();
+            introContainer.Hide();
         }
 
         private void calculateDifficulty()
         {
-            if (working == null || difficultyCalculator.Value == null)
+            if (working == null)
                 return;
 
             try
             {
-                difficultyAttributes = difficultyCalculator.Value.Calculate(appliedMods.Value);
+                var rulesetInstance = ruleset.Value.CreateInstance();
+                var extendedDifficultyCalculator = RulesetHelper.GetExtendedDifficultyCalculator(ruleset.Value, working);
+                performanceCalculator = rulesetInstance.CreatePerformanceCalculator();
+
+                difficultyAttributes = extendedDifficultyCalculator.Calculate(appliedMods.Value);
                 difficultyAttributesContainer.Attributes.Value = AttributeConversion.ToDictionary(difficultyAttributes);
+
+                difficultyCalculator.Value = extendedDifficultyCalculator;
             }
             catch (Exception e)
             {
@@ -682,17 +870,6 @@ namespace PerformanceCalculatorGUI.Screens
                 resetBeatmap();
                 return;
             }
-
-            if (difficultyCalculator.Value is IExtendedDifficultyCalculator extendedDifficultyCalculator)
-            {
-                // StrainSkill always skips the first object
-                if (working.Beatmap?.HitObjects.Count > 1)
-                    strainVisualizer.TimeUntilFirstStrain.Value = (int)working.Beatmap.HitObjects[1].StartTime;
-
-                strainVisualizer.Skills.Value = extendedDifficultyCalculator.GetSkills();
-            }
-            else
-                strainVisualizer.Skills.Value = Array.Empty<Skill>();
         }
 
         private void debouncedCalculatePerformance()
@@ -714,7 +891,7 @@ namespace PerformanceCalculatorGUI.Screens
                 countMeh = mehsTextBox.Value.Value;
             }
 
-            int score = RulesetHelper.AdjustManiaScore(scoreTextBox.Value.Value, appliedMods.Value);
+            int score = RulesetHelper.AdjustManiaScore(scoreTextBox.Value.Value, appliedMods.Value, ruleset.Value.CreateInstance());
 
             try
             {
@@ -895,8 +1072,6 @@ namespace PerformanceCalculatorGUI.Screens
 
         private void resetCalculations()
         {
-            createCalculators();
-
             resetMods();
             legacyTotalScore = null;
 
@@ -940,7 +1115,7 @@ namespace PerformanceCalculatorGUI.Screens
                 RemoveInternal(background, true);
             }
 
-            if (working.BeatmapInfo?.BeatmapSet?.OnlineID is not null)
+            if (working?.BeatmapInfo?.BeatmapSet?.OnlineID is not null)
             {
                 LoadComponentAsync(background = new BufferedContainer
                 {
@@ -968,11 +1143,11 @@ namespace PerformanceCalculatorGUI.Screens
             }
         }
 
-        private void showError(Exception e)
+        private void showError(Exception? e)
         {
-            Logger.Log(e.ToString(), level: LogLevel.Error);
+            Logger.Log(e?.ToString(), level: LogLevel.Error);
 
-            string message = e is AggregateException aggregateException ? aggregateException.Flatten().Message : e.Message;
+            string message = e is AggregateException aggregateException ? aggregateException.Flatten().Message : e?.Message ?? "Unknown error";
             showError(message, false);
         }
 
@@ -986,7 +1161,7 @@ namespace PerformanceCalculatorGUI.Screens
 
         private long? legacyTotalScore;
 
-        private void populateSettingsFromScore(long scoreId)
+        private void populateSettingsFromScore(ulong scoreId)
         {
             if (scoreIdPopulateButton.State.Value == ButtonState.Loading)
                 return;
@@ -999,13 +1174,13 @@ namespace PerformanceCalculatorGUI.Screens
 
                 Schedule(() =>
                 {
-                    if (scoreInfo.BeatmapID != working.BeatmapInfo.OnlineID)
+                    if (scoreInfo.BeatmapID != working?.BeatmapInfo.OnlineID)
                     {
                         beatmapIdTextBox.Text = string.Empty;
                         changeBeatmap(scoreInfo.BeatmapID.ToString());
                     }
 
-                    ruleset.Value = rulesets.GetRuleset(scoreInfo.RulesetID);
+                    ruleset.Value = rulesets.GetRuleset(scoreInfo.RulesetID)!;
                     appliedMods.Value = scoreInfo.Mods.Select(x => x.ToMod(ruleset.Value.CreateInstance())).ToList();
 
                     legacyTotalScore = scoreInfo.LegacyTotalScore;

@@ -25,6 +25,7 @@ namespace PerformanceCalculator
     [Subcommand(typeof(LeaderboardCommand))]
     [Subcommand(typeof(LegacyScoreAttributesCommand))]
     [Subcommand(typeof(LegacyScoreConversionCommand))]
+    [Subcommand(typeof(TimedDifficultyCommand))]
     [Subcommand(typeof(OwcStatsCommand))]
     [HelpOption("-?|-h|--help")]
     public class Program

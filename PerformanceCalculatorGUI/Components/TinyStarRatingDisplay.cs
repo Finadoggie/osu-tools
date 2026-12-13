@@ -1,7 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-#nullable enable
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -15,7 +14,6 @@ using osu.Game.Overlays;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Utils;
 using osuTK;
-using osuTK.Graphics;
 
 namespace PerformanceCalculatorGUI.Components
 {
@@ -104,8 +102,8 @@ namespace PerformanceCalculatorGUI.Components
 
             background.Colour = colours.ForStarDifficulty(difficultyAttributes.StarRating).Darken(0.1f);
 
-            starIcon.Colour = difficultyAttributes.StarRating >= OsuColour.STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? colours.Orange1 : colourProvider?.Background5 ?? Color4Extensions.FromHex("303d47");
-            starsText.Colour = difficultyAttributes.StarRating >= OsuColour.STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? colours.Orange1 : colourProvider?.Background5 ?? Color4.Black.Opacity(0.75f);
+            starIcon.Colour = colours.ForStarDifficultyText(difficultyAttributes.StarRating);
+            starsText.Colour = colours.ForStarDifficultyText(difficultyAttributes.StarRating);
         }
 
         public string TooltipContent => AttributeConversion.ToReadableString(difficultyAttributes);

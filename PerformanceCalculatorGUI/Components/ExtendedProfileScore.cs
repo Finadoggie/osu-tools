@@ -26,8 +26,9 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
-using osu.Game.Utils;
+using osu.Game.Scoring;
 using osu.Game.Users.Drawables;
+using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
 using PerformanceCalculatorGUI.Components.TextBoxes;
@@ -36,18 +37,18 @@ namespace PerformanceCalculatorGUI.Components
 {
     public class ExtendedScore
     {
-        public SoloScoreInfo SoloScore { get; }
+        public IScoreInfo Score { get; }
         public double? LivePP { get; }
 
         public Bindable<int> Position { get; } = new Bindable<int>();
         public Bindable<int> PositionChange { get; } = new Bindable<int>();
 
-        public PerformanceAttributes PerformanceAttributes { get; }
+        public PerformanceAttributes? PerformanceAttributes { get; }
         public DifficultyAttributes DifficultyAttributes { get; }
 
-        public ExtendedScore(SoloScoreInfo score, DifficultyAttributes difficultyAttributes, PerformanceAttributes performanceAttributes)
+        public ExtendedScore(IScoreInfo score, DifficultyAttributes difficultyAttributes, PerformanceAttributes? performanceAttributes)
         {
-            SoloScore = score;
+            Score = score;
             PerformanceAttributes = performanceAttributes;
             DifficultyAttributes = difficultyAttributes;
             LivePP = score.PP;
@@ -56,8 +57,8 @@ namespace PerformanceCalculatorGUI.Components
 
     public partial class ExtendedProfileItemContainer : ProfileItemContainer
     {
-        public Action OnHoverAction { get; set; }
-        public Action OnUnhoverAction { get; set; }
+        public Action? OnHoverAction { get; set; }
+        public Action? OnUnhoverAction { get; set; }
 
         public ExtendedProfileItemContainer()
         {
@@ -80,7 +81,7 @@ namespace PerformanceCalculatorGUI.Components
 
     public partial class ExtendedProfileScore : CompositeDrawable
     {
-        private const int height = 35;
+        public const int HEIGHT = 35;
         private const int avatar_size = 35;
         private const int performance_width = 100;
         private const int rank_difference_width = 35;
@@ -93,12 +94,12 @@ namespace PerformanceCalculatorGUI.Components
         public readonly bool ShowAvatar;
 
         [Resolved]
-        private OsuColour colours { get; set; }
+        private OsuColour colours { get; set; } = null!;
 
         [Resolved]
-        private OverlayColourProvider colourProvider { get; set; }
+        private OverlayColourProvider colourProvider { get; set; } = null!;
 
-        private OsuSpriteText positionChangeText;
+        private OsuSpriteText positionChangeText = null!;
 
         public ExtendedProfileScore(ExtendedScore score, bool showAvatar = false)
         {
@@ -106,7 +107,7 @@ namespace PerformanceCalculatorGUI.Components
             ShowAvatar = showAvatar;
 
             RelativeSizeAxes = Axes.X;
-            Height = height;
+            Height = HEIGHT;
         }
 
         [BackgroundDependencyLoader]
@@ -114,7 +115,7 @@ namespace PerformanceCalculatorGUI.Components
         {
             int avatarPadding = ShowAvatar ? avatar_size : 0;
             int rankDifferenceWidth = ShowAvatar ? 8 : rank_difference_width;
-            var scoreRuleset = rulesets.GetRuleset(Score.SoloScore.RulesetID)?.CreateInstance() ?? throw new InvalidOperationException();
+            var scoreRuleset = rulesets.GetRuleset(Score.Score.Ruleset.OnlineID)?.CreateInstance() ?? throw new InvalidOperationException();
 
             AddInternal(new ExtendedProfileItemContainer
             {
@@ -129,12 +130,12 @@ namespace PerformanceCalculatorGUI.Components
                 Children = new[]
                 {
                     ShowAvatar
-                        ? new ClickableAvatar(Score.SoloScore.User, true)
+                        ? new ClickableAvatar((APIUser)Score.Score.User, true)
                         {
                             Masking = true,
                             CornerRadius = ExtendedLabelledTextBox.CORNER_RADIUS,
                             Size = new Vector2(avatar_size),
-                            Action = () => { host.OpenUrlExternally($"https://osu.ppy.sh/users/{Score.SoloScore.User?.Id}"); }
+                            Action = () => { host.OpenUrlExternally($"https://osu.ppy.sh/users/{Score.Score.User.OnlineID}"); }
                         }
                         : Empty(),
                     new Container
@@ -180,7 +181,7 @@ namespace PerformanceCalculatorGUI.Components
                                         Padding = new MarginPadding { Top = 2 },
                                         Children = new Drawable[]
                                         {
-                                            new UpdateableRank(Score.SoloScore.Rank)
+                                            new UpdateableRank(Score.Score.Rank)
                                             {
                                                 Anchor = Anchor.TopCentre,
                                                 Origin = Anchor.TopCentre,
@@ -202,7 +203,7 @@ namespace PerformanceCalculatorGUI.Components
                                         Spacing = new Vector2(0, 0.5f),
                                         Children = new Drawable[]
                                         {
-                                            new ScoreBeatmapMetadataContainer(Score.SoloScore.Beatmap),
+                                            new ScoreBeatmapMetadataContainer(Score.Score.Beatmap),
                                             new FillFlowContainer
                                             {
                                                 AutoSizeAxes = Axes.Both,
@@ -212,11 +213,11 @@ namespace PerformanceCalculatorGUI.Components
                                                 {
                                                     new OsuSpriteText
                                                     {
-                                                        Text = $"{Score.SoloScore.Beatmap?.DifficultyName}",
+                                                        Text = $"{Score.Score.Beatmap?.DifficultyName}",
                                                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.Regular),
                                                         Colour = colours.Yellow
                                                     },
-                                                    new DrawableDate(Score.SoloScore.EndedAt, 12)
+                                                    new DrawableDate(Score.Score.Date, 12)
                                                     {
                                                         Colour = colourProvider.Foreground1
                                                     }
@@ -268,7 +269,7 @@ namespace PerformanceCalculatorGUI.Components
                                                             {
                                                                 new OsuSpriteText
                                                                 {
-                                                                    Text = Score.SoloScore.Accuracy.FormatAccuracy(),
+                                                                    Text = Score.Score.Accuracy.FormatAccuracy(),
                                                                     Font = OsuFont.GetFont(weight: FontWeight.Bold, italics: true),
                                                                     Colour = colours.Yellow,
                                                                     Anchor = Anchor.TopCentre,
@@ -285,7 +286,7 @@ namespace PerformanceCalculatorGUI.Components
                                                                         formatCombo(),
                                                                         new OsuSpriteText
                                                                         {
-                                                                            Text = $"{{ {formatStatistics(Score.SoloScore.Statistics, scoreRuleset)} }}",
+                                                                            Text = $"{{ {formatStatistics(Score.Score.Statistics, scoreRuleset)} }}",
                                                                             Font = OsuFont.GetFont(size: small_text_font_size, weight: FontWeight.Regular),
                                                                             Colour = colourProvider.Light2,
                                                                             Anchor = Anchor.TopCentre,
@@ -332,7 +333,7 @@ namespace PerformanceCalculatorGUI.Components
                                         Origin = Anchor.CentreRight,
                                         Direction = FillDirection.Horizontal,
                                         Spacing = new Vector2(2),
-                                        Children = Score.SoloScore.Mods.Select(mod => new ModIcon(mod.ToMod(scoreRuleset))
+                                        Children = Score.Score.Mods.Select(mod => new ModIcon(mod.ToMod(scoreRuleset))
                                         {
                                             Scale = new Vector2(0.35f)
                                         }).ToList(),
@@ -372,39 +373,7 @@ namespace PerformanceCalculatorGUI.Components
                                 Shear = new Vector2(performance_background_shear, 0),
                                 EdgeSmoothness = new Vector2(2, 0),
                             },
-                            new FillFlowContainer
-                            {
-                                AutoSizeAxes = Axes.Both,
-                                Padding = new MarginPadding
-                                {
-                                    Vertical = 5,
-                                    Left = 30,
-                                    Right = 20
-                                },
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                Direction = FillDirection.Vertical,
-                                Children = new Drawable[]
-                                {
-                                    new ExtendedOsuSpriteText
-                                    {
-                                        Font = OsuFont.GetFont(weight: FontWeight.Bold),
-                                        Text = $"{Score.PerformanceAttributes.Total:0}pp",
-                                        Colour = colourProvider.Highlight1,
-                                        Anchor = Anchor.TopCentre,
-                                        Origin = Anchor.TopCentre,
-                                        TooltipContent = $"{AttributeConversion.ToReadableString(Score.PerformanceAttributes)}"
-                                    },
-                                    new OsuSpriteText
-                                    {
-                                        Font = OsuFont.GetFont(size: small_text_font_size),
-                                        Text = $"{Score.PerformanceAttributes.Total - Score.LivePP:+0.0;-0.0;-}",
-                                        Colour = getPpDifferenceColor(),
-                                        Anchor = Anchor.TopCentre,
-                                        Origin = Anchor.TopCentre
-                                    }
-                                }
-                            }
+                            new ScorePerformanceContainer(Score)
                         }
                     }
                 }
@@ -413,50 +382,37 @@ namespace PerformanceCalculatorGUI.Components
             Score.PositionChange.BindValueChanged(v => { positionChangeText.Text = $"{v.NewValue:+0;-0;-}"; });
         }
 
-        private Color4 getPpDifferenceColor()
-        {
-            double difference = Score.PerformanceAttributes.Total - Score.LivePP ?? 0;
-            var baseColor = colourProvider.Light1;
-
-            return difference switch
-            {
-                < 0 => Interpolation.ValueAt(difference, baseColor, Color4.OrangeRed, 0, -200),
-                > 0 => Interpolation.ValueAt(difference, baseColor, Color4.Lime, 0, 200),
-                _ => baseColor
-            };
-        }
-
         private OsuSpriteText formatCombo()
         {
-            bool isFullCombo = Score.SoloScore.MaxCombo == Score.DifficultyAttributes.MaxCombo;
+            bool isFullCombo = Score.Score.MaxCombo == Score.DifficultyAttributes.MaxCombo;
 
             return new ExtendedOsuSpriteText
             {
-                Text = $"{Score.SoloScore.MaxCombo}x",
+                Text = $"{Score.Score.MaxCombo}x",
                 Font = OsuFont.GetFont(size: small_text_font_size, weight: FontWeight.Regular),
                 Colour = isFullCombo ? colours.GreenLight : colourProvider.Light2,
                 Anchor = Anchor.TopCentre,
                 Origin = Anchor.TopCentre,
-                TooltipContent = $"{Score.SoloScore.MaxCombo} / {Score.DifficultyAttributes.MaxCombo}x"
+                TooltipContent = $"{Score.Score.MaxCombo} / {Score.DifficultyAttributes.MaxCombo}x"
             };
         }
 
         private static int getStatisticsWidth(Ruleset ruleset)
         {
-            var rulesetHitResults = ruleset.GetHitResults().Where(x => x.result.IsBasic()).ToArray();
+            var rulesetHitResults = ruleset.GetValidHitResults().Where(x => x.IsBasic()).ToArray();
 
             return Math.Max(80, rulesetHitResults.Length * 15 + 50); // 50px are reserved for the combo
         }
 
-        private static string formatStatistics(Dictionary<HitResult, int> statistics, Ruleset ruleset)
+        private static string formatStatistics(IReadOnlyDictionary<HitResult, int> statistics, Ruleset ruleset)
         {
-            var rulesetHitResults = ruleset.GetHitResults().Where(x => x.result.IsBasic()).ToArray();
+            var rulesetHitResults = ruleset.GetValidHitResults().Where(x => x.IsBasic()).ToArray();
 
             var statisticsBuilder = new StringBuilder();
 
             for (int i = 0; i < rulesetHitResults.Length; i++)
             {
-                statisticsBuilder.Append(statistics.GetValueOrDefault(rulesetHitResults[i].result));
+                statisticsBuilder.Append(statistics.GetValueOrDefault(rulesetHitResults[i]));
 
                 if (i < rulesetHitResults.Length - 1)
                     statisticsBuilder.Append(" / ");
@@ -467,9 +423,9 @@ namespace PerformanceCalculatorGUI.Components
 
         private partial class ScoreBeatmapMetadataContainer : OsuHoverContainer
         {
-            private readonly IBeatmapInfo beatmapInfo;
+            private readonly IBeatmapInfo? beatmapInfo;
 
-            public ScoreBeatmapMetadataContainer(IBeatmapInfo beatmapInfo)
+            public ScoreBeatmapMetadataContainer(IBeatmapInfo? beatmapInfo)
             {
                 this.beatmapInfo = beatmapInfo;
                 AutoSizeAxes = Axes.Both;
@@ -480,7 +436,7 @@ namespace PerformanceCalculatorGUI.Components
             {
                 Action = () =>
                 {
-                    host.OpenUrlExternally($"https://osu.ppy.sh/b/{beatmapInfo.OnlineID}");
+                    host.OpenUrlExternally($"https://osu.ppy.sh/b/{beatmapInfo?.OnlineID}");
                 };
 
                 Child = new FillFlowContainer
@@ -492,7 +448,7 @@ namespace PerformanceCalculatorGUI.Components
                         {
                             Anchor = Anchor.BottomLeft,
                             Origin = Anchor.BottomLeft,
-                            Text = new RomanisableString(beatmapInfo.Metadata.TitleUnicode, beatmapInfo.Metadata.Title),
+                            Text = new RomanisableString(beatmapInfo?.Metadata.TitleUnicode, beatmapInfo?.Metadata.Title),
                             Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold, italics: true)
                         },
                         new OsuSpriteText
@@ -506,10 +462,80 @@ namespace PerformanceCalculatorGUI.Components
                         {
                             Anchor = Anchor.BottomLeft,
                             Origin = Anchor.BottomLeft,
-                            Text = new RomanisableString(beatmapInfo.Metadata.ArtistUnicode, beatmapInfo.Metadata.Artist),
+                            Text = new RomanisableString(beatmapInfo?.Metadata.ArtistUnicode, beatmapInfo?.Metadata.Artist),
                             Font = OsuFont.GetFont(size: 12, italics: true)
                         },
                     }
+                };
+            }
+        }
+
+        private partial class ScorePerformanceContainer : OsuHoverContainer
+        {
+            private readonly ExtendedScore score;
+
+            [Resolved]
+            private OverlayColourProvider colourProvider { get; set; } = null!;
+
+            public ScorePerformanceContainer(ExtendedScore score)
+            {
+                this.score = score;
+                RelativeSizeAxes = Axes.Both;
+                Padding = new MarginPadding
+                {
+                    Vertical = 5,
+                    Left = 30,
+                    Right = 20
+                };
+            }
+
+            [BackgroundDependencyLoader(true)]
+            private void load(PerformanceCalculatorSceneManager sceneManager)
+            {
+                Action = () =>
+                {
+                    sceneManager.SwitchToSimulate(score.Score.Beatmap!.OnlineID, (ulong)score.Score.OnlineID);
+                };
+
+                Child = new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Direction = FillDirection.Vertical,
+                    Children = new Drawable[]
+                    {
+                        new ExtendedOsuSpriteText
+                        {
+                            Font = OsuFont.GetFont(weight: FontWeight.Bold),
+                            Text = $"{score.PerformanceAttributes?.Total:0}pp",
+                            Colour = colourProvider.Highlight1,
+                            Anchor = Anchor.TopCentre,
+                            Origin = Anchor.TopCentre,
+                            TooltipContent = $"{AttributeConversion.ToReadableString(score.PerformanceAttributes)}"
+                        },
+                        new OsuSpriteText
+                        {
+                            Font = OsuFont.GetFont(size: small_text_font_size),
+                            Text = $"{score.PerformanceAttributes?.Total - score.LivePP:+0.0;-0.0;-}",
+                            Colour = getPpDifferenceColor(),
+                            Anchor = Anchor.TopCentre,
+                            Origin = Anchor.TopCentre
+                        }
+                    }
+                };
+            }
+
+            private Color4 getPpDifferenceColor()
+            {
+                double difference = score.PerformanceAttributes?.Total - score.LivePP ?? 0;
+                var baseColor = colourProvider.Light1;
+
+                return difference switch
+                {
+                    < 0 => Interpolation.ValueAt(difference, baseColor, Color4.OrangeRed, 0, -200),
+                    > 0 => Interpolation.ValueAt(difference, baseColor, Color4.Lime, 0, 200),
+                    _ => baseColor
                 };
             }
         }
