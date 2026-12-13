@@ -5,13 +5,11 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using JetBrains.Annotations;
 using McMaster.Extensions.CommandLineUtils;
 using CsvHelper;
-using CsvHelper.Configuration.Attributes;
 using osu.Game.Beatmaps;
 using osu.Game.Scoring;
 using PerformanceCalculator.Simulate;
@@ -37,8 +35,7 @@ namespace PerformanceCalculator.OwcStats
             List<OutputEntry> outputEntries = new List<OutputEntry>();
 
             // Parse .csv
-            using (var reader = new StreamReader(InputFilename))
-            using (var csv = new CsvReader(reader, CultureInfo.InvariantCulture))
+            using (var csv = CsvReader.FromFile(InputFilename))
             {
                 var inputEntries = csv.GetRecords<InputEntry>();
 
@@ -115,67 +112,68 @@ namespace PerformanceCalculator.OwcStats
             return mods.ToArray();
         }
 
-        private class InputEntry
-        {
-            [Name("match_name")]
-            public string MatchName { get; set; }
-
-            [Name("match_id")]
-            public int MatchId { get; set; }
-
-            [Name("start_time")]
-            public string StartTime { get; set; }
-
-            [Name("end_time")]
-            public string EndTime { get; set; }
-
-            [Name("score_id")]
-            public string ScoreId { get; set; }
-
-            [Name("beatmap_id")]
-            public int BeatmapId { get; set; }
-
-            [Name("user_id")]
-            public int UserId { get; set; }
-
-            [Name("score")]
-            public int Score { get; set; }
-
-            [Name("accuracy")]
-            public double Accuracy { get; set; }
-
-            [Name("max_combo")]
-            public int MaxCombo { get; set; }
-
-            [Name("count_geki")]
-            public int CountGeki { get; set; }
-
-            [Name("count_300")]
-            public int Count300 { get; set; }
-
-            [Name("count_katu")]
-            public int CountKatu { get; set; }
-
-            [Name("count_100")]
-            public int Count100 { get; set; }
-
-            [Name("count_50")]
-            public int Count50 { get; set; }
-
-            [Name("count_miss")]
-            public int CountMiss { get; set; }
-
-            [Name("mods (no NF)")]
-            public string Mods { get; set; }
-
-            [Name("grade")]
-            public string Grade { get; set; }
-        }
-
         private class OutputEntry
         {
             public string ScoreId { get; set; }
             public double PP { get; set; }
         }
+    }
+
+    [CsvRecord]
+    public partial class InputEntry
+    {
+        [CsvColumn("match_name")]
+        public string MatchName { get; set; }
+
+        [CsvColumn("match_id")]
+        public int MatchId { get; set; }
+
+        [CsvColumn("start_time")]
+        public string StartTime { get; set; }
+
+        [CsvColumn("end_time")]
+        public string EndTime { get; set; }
+
+        [CsvColumn("score_id")]
+        public string ScoreId { get; set; }
+
+        [CsvColumn("beatmap_id")]
+        public int BeatmapId { get; set; }
+
+        [CsvColumn("user_id")]
+        public int UserId { get; set; }
+
+        [CsvColumn("score")]
+        public int Score { get; set; }
+
+        [CsvColumn("accuracy")]
+        public double Accuracy { get; set; }
+
+        [CsvColumn("max_combo")]
+        public int MaxCombo { get; set; }
+
+        [CsvColumn("hit_perfect")]
+        public int CountGeki { get; set; }
+
+        [CsvColumn("hit_great")]
+        public int Count300 { get; set; }
+
+        [CsvColumn("hit_good")]
+        public int CountKatu { get; set; }
+
+        [CsvColumn("hit_ok")]
+        public int Count100 { get; set; }
+
+        [CsvColumn("hit_meh")]
+        public int Count50 { get; set; }
+
+        [CsvColumn("hit_miss")]
+        public int CountMiss { get; set; }
+
+        [CsvColumn("mods (no NF)")]
+        public string Mods { get; set; }
+
+        [CsvColumn("grade")]
+        public string Grade { get; set; }
     }
 }
